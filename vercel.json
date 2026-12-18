@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/ckan/:path*", "destination": "https://datos.gob.ar/api/3/action/:path*" },
+    { "source": "/csv-proxy", "destination": "/api/csv-proxy" },
+    { "source": "/((?!api/|ckan/|assets/).*)", "destination": "/index.html" }
+  ]
+}
