@@ -132,7 +132,12 @@ function CsvView({ resource }: { resource: Resource }) {
   if (csv.isError)
     return (
       <Section title="Vista previa">
-        <ErrorState error={csv.error} onRetry={() => csv.refetch()} />
+        <EmptyState title="No se puede previsualizar este archivo">
+          <p className="mx-auto max-w-[60ch]">{csv.error instanceof Error ? csv.error.message : 'No se pudo leer el archivo.'}</p>
+          <a href={resource.url} target="_blank" rel="noreferrer" className="mt-4 inline-block rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-on-primary hover:bg-primary-hover">
+            Descargar el archivo
+          </a>
+        </EmptyState>
       </Section>
     )
 

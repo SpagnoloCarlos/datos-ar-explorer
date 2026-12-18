@@ -63,7 +63,7 @@ export default function ApiGuide() {
           <CopyButton text={`${PUBLIC_API}/`} />
         </div>
         <p className="text-sm text-muted">
-          Cada respuesta trae <code>success</code> y <code>result</code>. Si vas a consumirla desde un navegador en otro dominio, tené en cuenta que no envía cabeceras CORS: usá un servidor intermedio, como hace esta app.
+          Cada respuesta trae <code>success</code> y <code>result</code>. Desde un navegador en otro dominio no alcanza con <code>fetch</code>, porque no envía cabeceras CORS. Lo que sí funciona es JSONP: agregá <code>callback=nombreDeFuncion</code> a la URL y cargala como script, como hace esta app. Los ejemplos de abajo son para usar desde un servidor o la terminal, aunque el portal no responde a algunos servidores en la nube.
         </p>
       </div>
 

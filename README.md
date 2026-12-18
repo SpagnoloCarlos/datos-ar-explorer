@@ -21,12 +21,13 @@ npm run build    # chequeo de tipos + build de producción
 npm run preview  # sirve el build con los mismos proxies
 ```
 
-## Por qué hay un proxy
+## Cómo se conecta con el portal
 
-La API de datos.gob.ar no envía cabeceras CORS y los CSV están alojados en sitios de cada organismo, así que el navegador no puede leerlos directamente:
+La API de datos.gob.ar no envía cabeceras CORS y, además, no responde a pedidos que salen de centros de datos (Vercel, AWS y similares), así que un proxy en el servidor no sirve en producción.
 
-- `/ckan/*` se reenvía a `https://datos.gob.ar/api/3/action/*` (proxy de Vite en desarrollo, rewrite de `vercel.json` en producción).
-- `/csv-proxy?url=...` descarga un CSV solo si el host termina en `.gob.ar` (también valida cada redirección), con un tope de 5 MB y 20 segundos. La lógica está en `server/csvProxy.ts` y la usan tanto el middleware de Vite como la función `api/csv-proxy.ts` de Vercel.
+- **API (CKAN):** se consulta por JSONP, que CKAN acepta con el parámetro `callback`. El navegador de cada visitante pide los datos directo al portal (`src/api/ckan.ts`).
+- **Vista previa de CSV:** primero se intenta descargar el archivo directo desde el navegador, lo que funciona si el sitio del organismo permite CORS. Si no, se usa `/csv-proxy?url=...`, que solo acepta hosts `.gob.ar` (también valida cada redirección), con un tope de 5 MB y 20 segundos. En desarrollo el proxy corre en tu máquina y llega a todos los sitios; en Vercel solo llega a los que no bloquean servidores externos. Si nada funciona, la app ofrece descargar el archivo. La lógica está en `server/csvProxy.ts`, que usan el middleware de Vite y la función `api/csv-proxy.ts`.
+- Los recursos cargados en el almacén de datos del portal (`datastore_search`) se ven como tabla y gráfico en cualquier entorno.
 
 ## Despliegue
 

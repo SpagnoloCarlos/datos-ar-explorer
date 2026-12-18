@@ -1,8 +1,6 @@
 import type { CkanEnvelope, DatastoreResult, Group, Organization, Package, SearchResult } from './types.ts'
 
-/** Prefijo del proxy local (ver vite.config.ts y vercel.json). */
-export const API_BASE = '/ckan'
-/** URL pública real de la API, para mostrar ejemplos copiables. */
+/** URL pública real de la API. */
 export const PUBLIC_API = 'https://datos.gob.ar/api/3/action'
 export const PORTAL = 'https://datos.gob.ar'
 
@@ -20,24 +18,57 @@ export function buildQuery(params: Params): string {
   return s ? `?${s}` : ''
 }
 
+const TIMEOUT_MS = 25_000
+let jsonpSeq = 0
+
+/**
+ * La API no envía cabeceras CORS y bloquea los pedidos desde centros de datos (Vercel, AWS),
+ * así que no sirve un proxy en el servidor. CKAN acepta JSONP (parámetro `callback`):
+ * el navegador del visitante consulta directo al portal.
+ * Si el portal responde con error (404, 409, ...) no envuelve la respuesta y el script falla.
+ */
+function jsonp<T>(url: string, signal?: AbortSignal): Promise<CkanEnvelope<T>> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException('Abortado', 'AbortError'))
+    const name = `__ckan_cb_${Date.now().toString(36)}_${jsonpSeq++}`
+    const script = document.createElement('script')
+    const w = window as unknown as Record<string, unknown>
+
+    const cleanup = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      script.remove()
+      // Si la respuesta llega tarde, el callback no debe romper.
+      w[name] = () => {}
+      setTimeout(() => delete w[name], 60_000)
+    }
+    const onAbort = () => {
+      cleanup()
+      reject(new DOMException('Abortado', 'AbortError'))
+    }
+    const timer = setTimeout(() => {
+      cleanup()
+      reject(new CkanError('El portal de datos tardó demasiado en responder. Volvé a intentar en un rato.'))
+    }, TIMEOUT_MS)
+
+    w[name] = (data: CkanEnvelope<T>) => {
+      cleanup()
+      resolve(data)
+    }
+    script.onerror = () => {
+      cleanup()
+      reject(new CkanError('No encontramos esa información en el portal, o el portal no respondió. Revisá el enlace y volvé a intentar.'))
+    }
+    signal?.addEventListener('abort', onAbort)
+    script.src = `${url}${url.includes('?') ? '&' : '?'}callback=${name}`
+    script.async = true
+    document.head.appendChild(script)
+  })
+}
+
 async function call<T>(action: string, params: Params = {}, signal?: AbortSignal): Promise<T> {
-  let res: Response
-  try {
-    res = await fetch(`${API_BASE}/${action}${buildQuery(params)}`, { signal })
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e
-    throw new CkanError('No hay conexión con el portal de datos. Revisá tu conexión y volvé a intentar.')
-  }
-  let body: CkanEnvelope<T> | undefined
-  try {
-    body = (await res.json()) as CkanEnvelope<T>
-  } catch {
-    throw new CkanError(`El portal respondió con un error (${res.status}).`)
-  }
-  if (!res.ok || !body.success) {
-    if (res.status === 404) throw new CkanError('No encontramos ese recurso en el portal.')
-    throw new CkanError(body.error?.message ?? `El portal respondió con un error (${res.status}).`)
-  }
+  const body = await jsonp<T>(`${PUBLIC_API}/${action}${buildQuery(params)}`, signal)
+  if (!body.success) throw new CkanError(body.error?.message ?? 'El portal respondió con un error.')
   return body.result
 }
 
